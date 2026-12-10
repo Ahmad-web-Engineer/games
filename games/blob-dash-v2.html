@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Coin Muncher</title>
+<meta name="claude:search" content="Coin Muncher is a 3D endless runner with levels. A cartoon person walks and runs along floating platforms, swipes between lanes, jumps over crates, and munches coins and gems with chomping sounds. Five themed worlds, three lives, similar to Subway Surfers or YouTube Playables runners.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- For the real YouTube Playables build, add before any game code: <script src="https://www.youtube.com/game_api/v1"></script> -->
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;font-family:system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%}
+.hud{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 12px;pointer-events:none;color:#fff;font-weight:800;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pill{background:rgba(20,40,90,.55);border-radius:999px;padding:5px 12px;font-size:18px}
+#lv{position:fixed;left:0;right:0;top:24%;text-align:center;color:#fff;font-size:40px;font-weight:900;text-shadow:0 3px 0 rgba(0,0,0,.35);opacity:0;transition:opacity .4s;pointer-events:none}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,40,90,.35)}
+.card{background:#fff;color:#16295c;border-radius:24px;padding:24px 26px;max-width:290px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.card h1{margin:0 0 6px;font-size:32px}.card p{margin:6px 0 16px;line-height:1.4;font-size:15px}
+button{background:#ff9d1c;color:#fff;border:0;border-radius:999px;padding:12px 34px;font-size:20px;font-weight:800;box-shadow:0 4px 0 #c97300}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #c97300}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="hud"><div class="pill">🪙 <span id="co">0</span></div><div class="pill" id="sc">Lv 1 · 0</div><div class="pill" id="hp">❤️❤️❤️</div></div>
+<div id="lv"></div>
+<div id="ov"><div class="card"><h1 id="t">Coin Muncher</h1><p id="m">Swipe left or right to change lane. Tap or swipe up to jump over crates. Munch coins, grab gems, and don’t fall in the gaps!</p><button id="b">Play</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const yt=window.ytgame,$=id=>document.getElementById(id);
+let best=0,loadP=Promise.resolve();
+try{loadP=yt.game.loadData().then(v=>{try{best=JSON.parse(v).best|0}catch(e){}})}catch(e){}
+// audio (synthesized; follows the SDK audio setting)
+let AC,audioOn=true;
+try{audioOn=yt.system.isAudioEnabled();yt.system.onAudioEnabledChange(v=>{audioOn=v})}catch(e){}
+function ctx(){if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}if(AC&&AC.state==='suspended')AC.resume();return AC}
+function noise(dur,f,q,vol,t0){const n=AC.sampleRate*dur|0,b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);
+  const s=AC.createBufferSource(),fl=AC.createBiquadFilter(),g=AC.createGain();s.buffer=b;fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;g.gain.value=vol;s.connect(fl);fl.connect(g);g.connect(AC.destination);s.start(t0)}
+function tone(f1,f2,dur,vol,type,t0){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f1,t0);o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
+  g.gain.setValueAtTime(vol,t0);g.gain.exponentialRampToValueAtTime(.001,t0+dur);o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+dur)}
+function sfx(k){if(!audioOn||!ctx())return;const t=AC.currentTime;
+  if(k==='eat'){noise(.07,1900,2,.6,t);noise(.07,1300,2,.6,t+.1);tone(280,130,.13,.25,'sine',t+.01);tone(320,150,.13,.22,'sine',t+.11)}
+  else if(k==='gem'){[880,1175,1568].forEach((f,i)=>tone(f,f*1.02,.14,.15,'triangle',t+i*.07))}
+  else if(k==='hit'){tone(220,50,.3,.4,'sawtooth',t);noise(.2,300,1,.5,t)}
+  else if(k==='jump'){tone(300,620,.12,.12,'square',t)}
+  else if(k==='level'){[523,659,784,1047].forEach((f,i)=>tone(f,f,.18,.16,'triangle',t+i*.1))}
+  else if(k==='over'){[392,330,262].forEach((f,i)=>tone(f,f*.97,.25,.18,'triangle',t+i*.18))}}
+// scene
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x8fd3ff);sc.fog=new THREE.Fog(0x8fd3ff,16,44);
+const cam=new THREE.PerspectiveCamera(60,1,.1,80);
+function rs(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',rs);rs();
+sc.add(new THREE.AmbientLight(0xffffff,.7));
+const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(3,8,5);sc.add(dl);
+const M=c=>new THREE.MeshLambertMaterial({color:c});
+const TH=[[0x8fd3ff,0x6bd46b,0x8a5a3c,'Sunny Meadow'],[0xffc58a,0xe8c15a,0xb5793a,'Desert Dunes'],[0xcfe8ff,0xffffff,0x8fb4d9,'Snowy Peaks'],[0xf7a8d8,0xff8fc4,0x9b4f8f,'Candy Land'],[0x1b2250,0x7a5cff,0x3a2f7a,'Night Sky']];
+const TM=TH.map(t=>{const s=M(t[2]);return[s,s,M(t[1]),s,s,s]});
+const gold=M(0xffcc1a),gem=M(0x25e6ff),crate=M(0xff6a2b);
+const tileG=new THREE.BoxGeometry(1.9,.6,2.8),coinG=new THREE.CylinderGeometry(.34,.34,.1,18).rotateX(Math.PI/2),
+  gemG=new THREE.OctahedronGeometry(.4),crateG=new THREE.BoxGeometry(1.3,.7,.7),decoG=new THREE.BoxGeometry(1,1,1);
+// cartoon person
+const skin=M(0xffd2a8),shirt=M(0xff5a4d),pants=M(0x2f4fd6),shoe=M(0x222222),hairM=M(0x3b2314),white=M(0xffffff),black=M(0x111111),mouthM=M(0x6a1010);
+const P=new THREE.Group();
+const add=(g,m,x,y,z,p)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);(p||P).add(o);return o};
+const limb=(x,y,mat,len,end,endMat,isLeg)=>{const g=new THREE.Group();g.position.set(x,y,0);P.add(g);
+  add(new THREE.CylinderGeometry(.09,.09,len,10),mat,0,-len/2,0,g);
+  if(isLeg)add(new THREE.BoxGeometry(.2,.12,.32),endMat,0,-len-.04,-.05,g);else add(new THREE.SphereGeometry(.1,10,8),endMat,0,-len-.03,0,g);return g};
+add(new THREE.BoxGeometry(.55,.55,.32),shirt,0,.88,0);
+const head=add(new THREE.SphereGeometry(.34,20,16),skin,0,1.42,0);
+add(new THREE.SphereGeometry(.36,20,10,0,Math.PI*2,0,Math.PI*.42),hairM,0,1.44,.02);
+[-.12,.12].forEach(x=>{add(new THREE.SphereGeometry(.075,10,8),white,x,1.46,-.28);add(new THREE.SphereGeometry(.04,8,8),black,x,1.46,-.34)});
+const mouth=add(new THREE.SphereGeometry(1,10,8),mouthM,0,1.3,-.3);mouth.scale.set(.1,.02,.04);
+const armL=limb(-.37,1.1,shirt,.45,0,skin),armR=limb(.37,1.1,shirt,.45,0,skin),
+  legL=limb(-.14,.6,pants,.5,0,shoe,1),legR=limb(.14,.6,pants,.5,0,shoe,1);
+sc.add(P);
+// state
+const rows=new Map();let state='menu',paused=false,d=0,sp,px,tx,py,vy,gr,fall,nr,coins,score,lives,inv,eatT,lvl,lane,last=0,ready=false,bt;
+const rl=i=>Math.floor(i*3/150);
+function addRow(i){
+  const g=new THREE.Group(),t=[],co=[],ob=[],L=rl(i),p=i<5?0:Math.min(.08+(L+1)*.04,.42);
+  for(let l=0;l<3;l++)t[l]=Math.random()>=p;
+  if(!t[0]&&!t[1]&&!t[2])t[Math.random()*3|0]=true;
+  for(let l=0;l<3;l++)if(t[l]){
+    add(tileG,TM[L%5],(l-1)*2,-.3,0,g);const r=Math.random();
+    if(i>6&&r<Math.min(.06+L*.03,.2)){ob[l]=add(crateG,crate,(l-1)*2,.35,0,g)}
+    else if(i>4&&r>.96){const m=add(gemG,gem,(l-1)*2,.9,0,g);m.userData.v=5;co[l]=m}
+    else if(i>3&&r>.7){co[l]=add(coinG,gold,(l-1)*2,.85,0,g)}
+  }
+  if(Math.random()<.4){const s=Math.random()<.5?-1:1,w=1.5+Math.random()*3,m=add(decoG,TM[L%5][2],s*(5+Math.random()*4),-1-Math.random()*3,0,g);m.scale.set(w,.8,w)}
+  rows.set(i,{g,t,co,ob});sc.add(g);
+}
+function hud(){$('co').textContent=coins;$('sc').textContent='Lv '+lvl+' · '+score;$('hp').textContent='❤️'.repeat(Math.max(lives,0))+'🖤'.repeat(3-Math.max(lives,0))}
+function banner(L){const e=$('lv');e.textContent='Level '+L+' · '+TH[(L-1)%5][3];e.style.opacity=1;clearTimeout(bt);bt=setTimeout(()=>e.style.opacity=0,1800)}
+function reset(){
+  rows.forEach(r=>sc.remove(r.g));rows.clear();
+  d=0;sp=8;px=tx=0;lane=1;py=0;vy=0;gr=true;fall=false;nr=0;coins=0;score=0;lives=3;inv=0;eatT=0;lvl=1;P.rotation.set(0,0,0);P.visible=true;hud();
+}
+function start(){ctx();reset();state='play';$('ov').style.display='none';banner(1)}
+function over(){
+  state='over';P.visible=true;if(score>best)best=score;sfx('over');
+  $('t').textContent='Game over';$('m').textContent='Level '+lvl+' · Score '+score+' · Best '+best;$('b').textContent='Play again';$('ov').style.display='flex';
+  loadP.then(()=>{try{yt.game.saveData(JSON.stringify({best}))}catch(e){}});
+  try{yt.engagement.sendScore({value:score})}catch(e){}
+}
+function step(dt){
+  const L=1+Math.floor(d/150);if(L!==lvl){lvl=L;banner(L);sfx('level')}
+  sp+=(Math.min(7.5+lvl*.9,20)-sp)*Math.min(1,dt);d+=sp*dt;
+  while(nr*3<d+48)addRow(nr++);
+  px+=(tx-px)*Math.min(1,12*dt);inv-=dt;eatT-=dt;
+  const ri=Math.round(d/3),row=rows.get(ri),ln=Math.max(0,Math.min(2,Math.round(px/2)+1)),tile=row&&row.t[ln];
+  if(tile&&py<=.05&&vy<=0&&!fall){py=0;vy=0;gr=true}
+  else{gr=false;vy-=32*dt;py+=vy*dt;if(py<-.2&&!tile)fall=true}
+  if(row&&!fall){const z=Math.abs(d-ri*3),c=row.co[ln],o=row.ob[ln];
+    if(c&&z<1.3&&py<1.8){row.g.remove(c);row.co[ln]=null;coins+=c.userData.v||1;eatT=.5;sfx('eat');if(c.userData.v)sfx('gem')}
+    if(o&&z<.7&&py<.65&&inv<=0){row.g.remove(o);row.ob[ln]=null;lives--;inv=1.6;sfx('hit');hud();if(lives<=0){over();return}}}
+  score=Math.floor(d/2)+coins*10;hud();
+  if(py<-9)over();
+}
+function jump(){if(state==='play'&&gr){vy=12;gr=false;sfx('jump')}}
+function go(s){if(state==='play'){lane=Math.max(0,Math.min(2,lane+s));tx=(lane-1)*2}}
+addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowLeft'||k==='a')go(-1);else if(k==='ArrowRight'||k==='d')go(1);else if(k===' '||k==='ArrowUp'||k==='w')jump()});
+let sx,sy;
+addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+addEventListener('pointerup',e=>{if(sx==null||state!=='play')return;const dx=e.clientX-sx,dy=e.clientY-sy;
+  if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(dy))go(dx>0?1:-1);else jump();sx=null});
+$('b').addEventListener('click',start);
+try{yt.system.onPause(()=>{paused=true});yt.system.onResume(()=>{paused=false})}catch(e){}
+reset();
+const tc=new THREE.Color();
+function tick(t){
+  requestAnimationFrame(tick);
+  const dt=Math.min((t-last)/1000,.05);last=t;
+  if(state==='play'&&!paused)step(dt);
+  else if(state!=='play'){d+=2*dt;while(nr*3<d+48)addRow(nr++)}
+  tc.setHex(TH[(Math.floor(d/150))%5][0]);sc.background.lerp(tc,.03);sc.fog.color.copy(sc.background);
+  rows.forEach((r,i)=>{const z=d-i*3;r.g.position.z=z;r.co.forEach(c=>c&&(c.rotation.y+=dt*4));if(z>10){sc.remove(r.g);rows.delete(i)}});
+  const ph=d*1.7,run=gr&&!fall?1:0;
+  legL.rotation.x=run?Math.sin(ph)*.9:.5;legR.rotation.x=run?-Math.sin(ph)*.9:-.4;
+  armL.rotation.x=run?-Math.sin(ph)*.9:-2.5;armR.rotation.x=run?Math.sin(ph)*.9:-2.5;
+  P.position.set(px,py+(run&&state==='play'?Math.abs(Math.sin(ph))*.07:0),0);
+  if(fall)P.rotation.x+=dt*3;
+  if(inv>0&&state==='play')P.visible=Math.floor(t/80)%2===0;else P.visible=true;
+  mouth.scale.y=eatT>0?.03+.13*Math.abs(Math.sin(eatT*20)):.02;mouth.scale.x=eatT>0?.12:.1;
+  head.scale.setScalar(eatT>0?1.06:1);
+  cam.position.x+=(px*.5-cam.position.x)*.08;cam.position.y=4.6;cam.position.z=7.4;
+  cam.lookAt(px*.3,1.2,-8);
+  R.render(sc,cam);
+  if(!ready){ready=true;try{yt.game.firstFrameReady()}catch(e){}try{yt.game.gameReady()}catch(e){}}
+}
+requestAnimationFrame(tick);
+</script></body></html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ahmad Arcade — Web Games Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true">
+    <div class="glow-orb orb-1"></div>
+    <div class="glow-orb orb-2"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-badge">🎮</span>
+        <div>
+          <strong>Ahmad Arcade</strong>
+          <span>Interactive Web Games</span>
+        </div>
+      </a>
+
+      <div class="search-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="search" id="search-input" placeholder="Search games, genres, or tech..." aria-label="Search games" />
+      </div>
+
+      <div class="topbar-actions">
+        <span class="stat-pill"><span class="live-dot"></span> <span id="total-games-count">1</span> Live Game</span>
+        <a href="https://github.com/Ahmad-web-Engineer/games" target="_blank" rel="noopener" class="btn-ghost">GitHub Repo ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container dashboard">
+    <!-- Featured Game Spotlight -->
+    <section class="hero-spotlight" id="featured-spotlight"></section>
+
+    <!-- Dashboard Controls & Library -->
+    <section class="library-section">
+      <div class="library-head">
+        <div>
+          <h2>Game Library</h2>
+          <p>Click any game to play instantly in the Arcade Player or open in fullscreen.</p>
+        </div>
+        <div class="genre-filters" id="genre-filters"></div>
+      </div>
+
+      <div class="games-grid" id="games-grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <span>© 2026 Ahmad Arcade • Built by Mohammad Ahmad</span>
+    <span>Powered by HTML5, Three.js &amp; WebAudio</span>
+  </footer>
+
+  <!-- Embedded Arcade Player Modal -->
+  <div class="player-backdrop" id="player-modal" hidden>
+    <div class="player-shell" role="dialog" aria-modal="true" aria-labelledby="player-title">
+      <div class="player-bar">
+        <div class="player-meta">
+          <strong id="player-title">Game Title</strong>
+          <span id="player-controls">Controls</span>
+        </div>
+        <div class="player-actions">
+          <a href="#" id="player-newtab" target="_blank" rel="noopener" class="btn-ghost-sm">Open Full Tab ↗</a>
+          <button type="button" id="player-fullscreen" class="btn-ghost-sm">Fullscreen ⛶</button>
+          <button type="button" id="player-close" class="btn-close">✕</button>
+        </div>
+      </div>
+      <iframe id="player-frame" title="Game Player" allowfullscreen></iframe>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
